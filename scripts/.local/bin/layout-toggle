@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Fallback for the Super+Space keyboard-layout switch.
+#
+# XKB normally handles Win+Space itself via grp:win_space_toggle (set in
+# qtile/autostart.sh). If that state gets lost mid-session — after a
+# suspend/lock cycle or another app calling setxkbmap — only one layout is
+# left and the shortcut silently stops working.
+#
+# Qtile binds Super+Space to this script. When the XKB setup is intact we do
+# nothing and let the server toggle; otherwise we restore it, starting in
+# Russian so this keypress still has the expected effect.
+set -euo pipefail
+
+query="$(setxkbmap -query 2>/dev/null || true)"
+layout="$(sed -n 's/^layout:[[:space:]]*//p' <<<"$query")"
+options="$(sed -n 's/^options:[[:space:]]*//p' <<<"$query")"
+
+if [[ "$layout" == *,* && "$options" == *grp:win_space_toggle* ]]; then
+    exit 0
+fi
+
+setxkbmap -layout ru,us -option grp:win_space_toggle

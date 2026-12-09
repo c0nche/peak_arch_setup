@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Keep X11 from locking the screen while an app holds a screensaver inhibitor.
+
+VLC and browsers (Chromium/Firefox) call org.freedesktop.ScreenSaver.Inhibit()
+while a video plays.  Plain X11 + xss-lock has nobody listening on that D-Bus
+name, so the X screensaver fires anyway.  This daemon answers those calls and
+refreshes the X screensaver timer while at least one inhibitor is held.
+
+Using a heartbeat (instead of `xset s off`) keeps the setup fail-safe: if this
+process dies, the normal 5-minute lock timeout resumes automatically.
+"""
+
+import itertools
+import subprocess
+import warnings
+
+import gi
+
+gi.require_version("GLib", "2.0")
+gi.require_version("Gio", "2.0")
+from gi.repository import GLib, Gio  # noqa: E402
+
+warnings.filterwarnings("ignore", category=DeprecationWarning)
+
+BUS_NAME = "org.freedesktop.ScreenSaver"
+OBJECT_PATH = "/org/freedesktop/ScreenSaver"
+LEGACY_OBJECT_PATH = "/ScreenSaver"  # VLC uses this older path
+IFACE_NAME = "org.freedesktop.ScreenSaver"
+HEARTBEAT_SECONDS = 45
+
+INTROSPECTION = """
+<node>
+  <interface name="org.freedesktop.ScreenSaver">
+    <method name="Inhibit">
+      <arg type="s" name="application_name" direction="in"/>
+      <arg type="s" name="reason" direction="in"/>
+      <arg type="u" name="cookie" direction="out"/>
+    </method>
+    <method name="UnInhibit">
+      <arg type="u" name="cookie" direction="in"/>
+    </method>
+    <method name="GetActive">
+      <arg type="b" name="value" direction="out"/>
+    </method>
+    <method name="SetActive">
+      <arg type="b" name="value" direction="in"/>
+    </method>
+    <method name="SimulateUserActivity"/>
+    <signal name="ActiveChanged">
+      <arg type="b" name="value"/>
+    </signal>
+  </interface>
+</node>
+"""
+
+inhibitors: dict[int, str] = {}  # cookie -> D-Bus unique name of the owner
+cookies = itertools.count(1)
+heartbeat_source = None
+connection = None
+main_loop = None
+
+
+def reset_x_idle() -> None:
+    """Reset the X screensaver/DPMS idle timers, as if the user moved the mouse."""
+    try:
+        subprocess.run(["xset", "s", "reset"], check=False, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def heartbeat() -> bool:
+    reset_x_idle()
+    return True  # keep the source alive while inhibitors are held
+
+
+def set_active(active: bool) -> None:
+    global heartbeat_source
+
+    if active and heartbeat_source is None:
+        reset_x_idle()
+        heartbeat_source = GLib.timeout_add_seconds(HEARTBEAT_SECONDS, heartbeat)
+    elif not active and heartbeat_source is not None:
+        GLib.source_remove(heartbeat_source)
+        heartbeat_source = None
+
+    if connection is not None:
+        connection.emit_signal(
+            None,
+            OBJECT_PATH,
+            IFACE_NAME,
+            "ActiveChanged",
+            GLib.Variant("(b)", (active,)),
+        )
+
+
+def drop_owner(owner: str) -> None:
+    """Drop inhibitors from a client that disconnected without UnInhibit()."""
+    stale = [cookie for cookie, name in inhibitors.items() if name == owner]
+    for cookie in stale:
+        del inhibitors[cookie]
+    if stale:
+        set_active(bool(inhibitors))
+
+
+def on_method_call(
+    conn: Gio.DBusConnection,
+    sender: str,
+    path: str,
+    iface: str,
+    method: str,
+    params: GLib.Variant,
+    invocation: Gio.DBusMethodInvocation,
+) -> None:
+    if method == "Inhibit":
+        _app, _reason = params.unpack()
+        cookie = next(cookies)
+        inhibitors[cookie] = sender
+        if len(inhibitors) == 1:
+            set_active(True)
+        invocation.return_value(GLib.Variant("(u)", (cookie,)))
+    elif method == "UnInhibit":
+        (cookie,) = params.unpack()
+        if inhibitors.pop(cookie, None) is not None and not inhibitors:
+            set_active(False)
+        invocation.return_value(None)
+    elif method == "GetActive":
+        invocation.return_value(GLib.Variant("(b)", (bool(inhibitors),)))
+    elif method == "SetActive":
+        # No-op: there is no separate screen saver to activate here.  xss-lock
+        # handles real locking through X screensaver events / logind.
+        invocation.return_value(None)
+    elif method == "SimulateUserActivity":
+        reset_x_idle()
+        invocation.return_value(None)
+    else:
+        invocation.return_error(
+            Gio.DBusError.UNKNOWN_METHOD, f"Unknown method: {method}"
+        )
+
+
+def on_bus_acquired(conn: Gio.DBusConnection, name: str) -> None:
+    global connection
+    connection = conn
+    node_info = Gio.DBusNodeInfo.new_for_xml(INTROSPECTION)
+    for path in (OBJECT_PATH, LEGACY_OBJECT_PATH):
+        conn.register_object(path, node_info.interfaces[0], on_method_call)
+    conn.signal_subscribe(
+        "org.freedesktop.DBus",
+        "org.freedesktop.DBus",
+        "NameOwnerChanged",
+        "/org/freedesktop/DBus",
+        None,
+        Gio.DBusSignalFlags.NONE,
+        lambda _c, _s, _p, _i, _sig, parameters: drop_owner(
+            parameters.unpack()[1]
+        ),
+    )
+
+
+def main() -> None:
+    global main_loop
+    main_loop = GLib.MainLoop()
+    Gio.bus_own_name(
+        Gio.BusType.SESSION,
+        BUS_NAME,
+        Gio.BusNameOwnerFlags.NONE,
+        on_bus_acquired,
+        lambda _c, _n: None,
+        lambda _c, _n: main_loop.quit(),
+    )
+    main_loop.run()
+
+
+if __name__ == "__main__":
+    main()

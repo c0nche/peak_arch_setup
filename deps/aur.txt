@@ -1,0 +1,13 @@
+# AUR packages required by the rice.
+# Installed by install.sh with yay/paru if one of them is available.
+# Lines starting with # and blank lines are ignored.
+
+# mod+p rofi power menu
+rofi-power-menu
+
+# pulsectl + asyncio backend for Qtile's PulseVolume widget
+# (pulls python-pulsectl as a dependency)
+python-pulsectl-asyncio
+
+# zsh plugin loaded by .zshrc
+zsh-you-should-use

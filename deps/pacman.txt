@@ -1,0 +1,70 @@
+# Official-repo packages required by the Qtile rice.
+# Installed by install.sh with: sudo pacman -S --needed ...
+# Lines starting with # and blank lines are ignored.
+
+# X11 session and Qtile
+xorg-server
+xorg-xinit
+xorg-xrandr
+xorg-xset
+xorg-setxkbmap
+qtile
+
+# Desktop components
+kitty
+picom
+rofi
+stow
+git
+
+# Network
+networkmanager
+network-manager-applet
+networkmanager-dmenu
+
+# Screenshots and screen locking
+scrot
+xclip
+ffmpeg
+i3lock
+xss-lock
+brightnessctl
+
+# Applications referenced by keybinds / autostart
+gsimplecal
+btop
+fastfetch
+yazi
+zsh
+zsh-autosuggestions
+zsh-syntax-highlighting
+
+# Neovim (AstroNvim) dependencies
+neovim
+ripgrep
+fd
+tree-sitter-cli
+lazygit
+nodejs
+npm
+unzip
+
+# GTK theme and fonts
+materia-gtk-theme
+dconf
+otf-font-awesome
+ttf-jetbrains-mono
+ttf-jetbrains-mono-nerd
+
+# Audio (Qtile PulseVolume widget)
+pipewire
+pipewire-pulse
+wireplumber
+libpulse
+
+# Python modules used by Qtile widgets and scripts
+python-iwlib
+python-gobject
+
+# Misc
+xdg-utils

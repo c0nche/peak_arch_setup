@@ -5,7 +5,11 @@
 # No ImageMagick or betterlockscreen required.
 set -u
 
-res="$(xrandr --current 2>/dev/null | grep -m1 '\*' | awk '{print $1}')"
+# Use the whole root screen, not the first output's mode: on multi-monitor
+# setups x11grab and i3lock's raw image must cover the full virtual screen.
+res="$(xrandr --current 2>/dev/null \
+    | sed -n 's/.*current \([0-9]\+\) x \([0-9]\+\).*/\1x\2/p' \
+    | head -n1)"
 res="${res:-1920x1080}"
 
 raw="$(mktemp)"
@@ -15,9 +19,9 @@ if ffmpeg -loglevel error -y \
       -f x11grab -video_size "$res" -i "$DISPLAY" -frames:v 1 \
       -vf "gblur=sigma=20,eq=brightness=-0.06,format=rgb24" \
       -f rawvideo -pix_fmt rgb24 "$raw"; then
-    i3lock --nofork --no-unlock-indicator --ignore-empty-password \
+    i3lock --nofork --no-unlock-indicator \
         --raw "${res}:rgb" --image "$raw"
 else
     # If capture/blur fails, still lock with a solid color.
-    i3lock --nofork --no-unlock-indicator --ignore-empty-password --color=000000
+    i3lock --nofork --no-unlock-indicator --color=000000
 fi

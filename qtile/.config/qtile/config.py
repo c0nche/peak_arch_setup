@@ -17,11 +17,22 @@ screenshot_dir = os.path.expanduser("~/Pictures/Screenshots")
 def take_screenshot(select: bool = False):
     scrot = "scrot -s" if select else "scrot"
     command = (
-        f"mkdir -p {screenshot_dir}; "
-        f"xclip -selection clipboard -t image/png -i $f; "
-        f"mv $f {screenshot_dir}/"
+        f'mkdir -p "{screenshot_dir}"; '
+        f'xclip -selection clipboard -t image/png -i "$f"; '
+        f'mv "$f" "{screenshot_dir}/"'
     )
     return lazy.spawn(f"{scrot} -e '{command}'")
+
+
+def wireless_interface():
+    """Return the first wireless NIC, falling back to the common Arch name."""
+    try:
+        for name in sorted(os.listdir("/sys/class/net")):
+            if os.path.exists(f"/sys/class/net/{name}/wireless"):
+                return name
+    except OSError:
+        pass
+    return "wlo1"
 
 
 # Keys
@@ -72,6 +83,12 @@ sys_keys = [
         lazy.spawn(os.path.expanduser("~/.local/bin/blur-lock")),
         desc="Lock screen with a blurred screenshot",
     ),
+    Key(
+        [mod],
+        "space",
+        lazy.spawn(os.path.expanduser("~/.local/bin/layout-toggle")),
+        desc="Toggle layout (self-healing fallback for Super+Space)",
+    ),
 ]
 keys.extend(sys_keys)
 
@@ -105,7 +122,7 @@ qtile_control_keys = [
     Key([mod], "Return", lazy.spawn(terminal), desc="Launch terminal"),
     Key([mod], "d", lazy.spawn("rofi -show drun -show-icons"), desc="rofi drun"),
     Key([mod], "p", lazy.spawn("rofi -show p -modi p:rofi-power-menu"), desc="rofi power menu"),
-    Key([mod], "c", lazy.spawn("sudo networkmanager_dmenu"), desc="rofi network manager"),
+    Key([mod], "c", lazy.spawn("networkmanager_dmenu"), desc="rofi network manager"),
     # Toggle between different layouts as defined below
     Key([mod], "Tab", lazy.next_layout(), desc="Toggle between layouts"),
     Key([mod], "w", lazy.window.kill(), desc="Kill focused window"),
@@ -224,7 +241,7 @@ class XkbLayoutIndicator(widget.GenPollText):
 def init_widgets_list():
     widgets_list = [
         widget.Spacer(length=5),
-        widget.Image(filename='/home/dolbik/.config/qtile/icons', margin=6, margin_x=7),
+        widget.Image(filename=os.path.expanduser("~/.config/qtile/icons.svg"), margin=6, margin_x=7),
         widget.GroupBox(
             font="Font Awesome 7 Free",
             active='93f6f1',
@@ -269,7 +286,7 @@ def init_widgets_list():
         widget.Spacer(length=6),
         widget.TextBox(font="Font Awesome 7 Free", text='', foreground='40eded'),
         widget.Wlan(
-            interface='wlo1', 
+            interface=wireless_interface(),
             format='{essid}',
             mouse_callbacks={'Button1':open_networkmanager},
         ),
@@ -311,7 +328,9 @@ def init_screens():
                 opacity=0.94,
             ),
             background="#28d4a0",
-            wallpaper='~/Downloads/hatsune-miku-1920x1080-22725.jpg',
+            wallpaper=os.path.expanduser(
+                "~/.local/share/wallpapers/hatsune-miku-1920x1080-22725.jpg"
+            ),
             wallpaper_mode='fill'
         ),
     ]

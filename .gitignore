@@ -8,3 +8,6 @@ __pycache__/
 *.bak-*
 *~
 .DS_Store
+
+# Type-check / tool caches
+.mypy_cache/

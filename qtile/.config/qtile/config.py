@@ -43,18 +43,21 @@ sys_keys = [
     Key(
         [],
         "XF86AudioMute",
-        lazy.widget["pulsevolume"].mute()
+        lazy.spawn("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),
+        desc="Toggle mute",
     ),
     Key(
         [],
         "XF86AudioLowerVolume",
-        lazy.widget["pulsevolume"].decrease_vol()
+        lazy.spawn("wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%-"),
+        desc="Lower volume by 5%",
     ),
     Key(
         [],
         "XF86AudioRaiseVolume",
-        lazy.widget["pulsevolume"].increase_vol()
-    ),        
+        lazy.spawn("wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+"),
+        desc="Raise volume by 5%",
+    ),
     Key(
         [],
         "XF86MonBrightnessUp",
